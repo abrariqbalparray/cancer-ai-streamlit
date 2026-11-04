@@ -1,0 +1,214 @@
+{
+  "dataset": "Wisconsin Diagnostic Breast Cancer (WDBC)",
+  "source": "https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic",
+  "samples": 569,
+  "features": [
+    "mean radius",
+    "mean texture",
+    "mean perimeter",
+    "mean area",
+    "mean smoothness",
+    "mean compactness",
+    "mean concavity",
+    "mean concave points",
+    "mean symmetry",
+    "mean fractal dimension",
+    "radius error",
+    "texture error",
+    "perimeter error",
+    "area error",
+    "smoothness error",
+    "compactness error",
+    "concavity error",
+    "concave points error",
+    "symmetry error",
+    "fractal dimension error",
+    "worst radius",
+    "worst texture",
+    "worst perimeter",
+    "worst area",
+    "worst smoothness",
+    "worst compactness",
+    "worst concavity",
+    "worst concave points",
+    "worst symmetry",
+    "worst fractal dimension"
+  ],
+  "feature_ranges": {
+    "mean radius": {
+      "min": 6.981,
+      "max": 28.11,
+      "median": 13.37
+    },
+    "mean texture": {
+      "min": 9.71,
+      "max": 39.28,
+      "median": 18.84
+    },
+    "mean perimeter": {
+      "min": 43.79,
+      "max": 188.5,
+      "median": 86.24
+    },
+    "mean area": {
+      "min": 143.5,
+      "max": 2501.0,
+      "median": 551.1
+    },
+    "mean smoothness": {
+      "min": 0.05263,
+      "max": 0.1634,
+      "median": 0.09587
+    },
+    "mean compactness": {
+      "min": 0.01938,
+      "max": 0.3454,
+      "median": 0.09263
+    },
+    "mean concavity": {
+      "min": 0.0,
+      "max": 0.4268,
+      "median": 0.06154
+    },
+    "mean concave points": {
+      "min": 0.0,
+      "max": 0.2012,
+      "median": 0.0335
+    },
+    "mean symmetry": {
+      "min": 0.106,
+      "max": 0.304,
+      "median": 0.1792
+    },
+    "mean fractal dimension": {
+      "min": 0.04996,
+      "max": 0.09744,
+      "median": 0.06154
+    },
+    "radius error": {
+      "min": 0.1115,
+      "max": 2.873,
+      "median": 0.3242
+    },
+    "texture error": {
+      "min": 0.3602,
+      "max": 4.885,
+      "median": 1.108
+    },
+    "perimeter error": {
+      "min": 0.757,
+      "max": 21.98,
+      "median": 2.287
+    },
+    "area error": {
+      "min": 6.802,
+      "max": 542.2,
+      "median": 24.53
+    },
+    "smoothness error": {
+      "min": 0.001713,
+      "max": 0.03113,
+      "median": 0.00638
+    },
+    "compactness error": {
+      "min": 0.002252,
+      "max": 0.1354,
+      "median": 0.02045
+    },
+    "concavity error": {
+      "min": 0.0,
+      "max": 0.396,
+      "median": 0.02589
+    },
+    "concave points error": {
+      "min": 0.0,
+      "max": 0.05279,
+      "median": 0.01093
+    },
+    "symmetry error": {
+      "min": 0.007882,
+      "max": 0.07895,
+      "median": 0.01873
+    },
+    "fractal dimension error": {
+      "min": 0.0008948,
+      "max": 0.02984,
+      "median": 0.003187
+    },
+    "worst radius": {
+      "min": 7.93,
+      "max": 36.04,
+      "median": 14.97
+    },
+    "worst texture": {
+      "min": 12.02,
+      "max": 49.54,
+      "median": 25.41
+    },
+    "worst perimeter": {
+      "min": 50.41,
+      "max": 251.2,
+      "median": 97.66
+    },
+    "worst area": {
+      "min": 185.2,
+      "max": 4254.0,
+      "median": 686.5
+    },
+    "worst smoothness": {
+      "min": 0.07117,
+      "max": 0.2226,
+      "median": 0.1313
+    },
+    "worst compactness": {
+      "min": 0.02729,
+      "max": 1.058,
+      "median": 0.2119
+    },
+    "worst concavity": {
+      "min": 0.0,
+      "max": 1.252,
+      "median": 0.2267
+    },
+    "worst concave points": {
+      "min": 0.0,
+      "max": 0.291,
+      "median": 0.09993
+    },
+    "worst symmetry": {
+      "min": 0.1565,
+      "max": 0.6638,
+      "median": 0.2822
+    },
+    "worst fractal dimension": {
+      "min": 0.05504,
+      "max": 0.2075,
+      "median": 0.08004
+    }
+  },
+  "label_names": {
+    "0": "malignant",
+    "1": "benign"
+  },
+  "class_counts": {
+    "malignant": 212,
+    "benign": 357
+  },
+  "evaluation": {
+    "test_samples": 114,
+    "accuracy": 0.956140350877193,
+    "malignant_sensitivity": 0.9761904761904762,
+    "malignant_precision": 0.9111111111111111,
+    "confusion_matrix_rows_true_malignant_benign_columns_pred_malignant_benign": [
+      [
+        41,
+        1
+      ],
+      [
+        4,
+        68
+      ]
+    ]
+  },
+  "warning": "Research demo only; not a patient-risk score or clinical diagnosis."
+}

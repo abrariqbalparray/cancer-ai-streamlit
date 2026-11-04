@@ -1,0 +1,22 @@
+{
+  "dataset": "BreaKHis breast histopathology images",
+  "classes": [
+    "benign",
+    "malignant"
+  ],
+  "unique_train_images": 6486,
+  "unique_test_images": 1423,
+  "train_cases": 65,
+  "test_cases": 17,
+  "test": {
+    "accuracy": 0.77512297962052,
+    "sensitivity_malignant": 0.8040201005025126,
+    "specificity_benign": 0.7079439252336449,
+    "true_positive": 800,
+    "true_negative": 303,
+    "false_positive": 125,
+    "false_negative": 195
+  },
+  "threshold": 0.5,
+  "warning": "Research demo evaluation only; microscopy pathology images are not mammograms."
+}
