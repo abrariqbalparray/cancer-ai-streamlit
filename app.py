@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from io import BytesIO
 from pathlib import Path
@@ -12,12 +11,12 @@ import pandas as pd
 import streamlit as st
 from PIL import Image, ImageStat, UnidentifiedImageError
 
+from image_type_filter import ImageTypeFilter
+
 
 ROOT = Path(__file__).resolve().parent
 MRI_MODEL_PATH = ROOT / "models" / "brain_mri" / "brain_binary.keras"
 BREAST_MODEL_PATH = ROOT / "models" / "breast_pathology" / "breakhis_binary.keras"
-MRI_FILTER_PATH = ROOT / "models" / "brain_mri" / "brain_mri_image_filter.json"
-BREAST_FILTER_PATH = ROOT / "models" / "breast_pathology" / "breakhis_image_filter.json"
 WDBC_MODEL_PATH = ROOT / "models" / "data_based" / "wdbc_pipeline.joblib"
 WDBC_METADATA_PATH = ROOT / "models" / "data_based" / "wdbc_metadata.json"
 IMAGE_SIZE = (128, 128)
@@ -111,30 +110,12 @@ def render_hero(badge: str, title: str, description: str) -> None:
 
 
 
-@st.cache_data
-def load_approved_images(manifest_path: str) -> frozenset[str]:
-    path = Path(manifest_path)
-    if not path.is_file():
-        raise ValueError("This portal's approved image list is missing. Prediction is disabled.")
-    return frozenset(path.read_text(encoding="ascii").splitlines())
+@st.cache_resource
+def load_image_type_filter() -> ImageTypeFilter:
+    return ImageTypeFilter(ROOT / "models" / "image_type")
 
 
-def require_approved_image(upload: Any, model_path: Path, image_type: str) -> None:
-    manifest = model_path.with_name("approved_images.sha256")
-    image_hash = hashlib.sha256(upload.getvalue()).hexdigest()
-    if image_hash not in load_approved_images(str(manifest)):
-        raise ValueError(
-            f"Only original {image_type} dataset images are accepted for prediction. "
-            "Use an original file from the matching dataset."
-        )
-
-
-def read_raster_upload(
-    upload: Any,
-    *,
-    require_color: bool = False,
-    require_brain_shape: bool = False,
-) -> Image.Image:
+def read_raster_upload(upload: Any) -> Image.Image:
     suffix = Path(upload.name).suffix.lower()
     if suffix not in {".png", ".jpg", ".jpeg"}:
         raise ValueError("Only PNG or JPEG image files are accepted in this portal.")
@@ -156,24 +137,6 @@ def read_raster_upload(
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError("The upload is not a readable PNG or JPEG image.") from exc
 
-    if require_color and min(ImageStat.Stat(image).stddev) < 2.0:
-        raise ValueError("This portal expects a color microscope tissue image, not a blank or grayscale scan.")
-    if require_color and image.size not in {(700, 460), (700, 456)}:
-        raise ValueError("BreaKHis images must match the dataset's original 700×460 or 700×456 pixel size.")
-    if require_color:
-        pixels = np.asarray(image, dtype=np.int16)
-        chroma = pixels.max(axis=2) - pixels.min(axis=2)
-        if float(chroma.mean()) < 8.0 or float(np.mean(chroma > 12)) < 0.08:
-            raise ValueError("The image does not have the color-stained appearance expected for breast histopathology.")
-    if require_brain_shape:
-        width, height = image.size
-        aspect_ratio = width / height
-        if min(width, height) < 150 or not 0.65 <= aspect_ratio <= 1.5:
-            raise ValueError("The image dimensions do not match the brain MRI slice filter.")
-        pixels = np.asarray(image, dtype=np.int16)
-        chroma = pixels.max(axis=2) - pixels.min(axis=2)
-        if float(chroma.mean()) > 24.0:
-            raise ValueError("The image has strong color content; this portal expects a grayscale-style brain MRI slice.")
     if ImageStat.Stat(image.convert("L")).stddev[0] < 2.0:
         raise ValueError("The image is blank or nearly uniform and cannot be analyzed.")
     return image
@@ -234,41 +197,6 @@ def load_keras_model(model_path: str) -> Any:
     import tensorflow as tf
 
     return tf.keras.models.load_model(path)
-
-
-@st.cache_resource
-def load_embedding_extractor(model_path: str) -> Any:
-    import tensorflow as tf
-
-    model = load_keras_model(model_path)
-    return tf.keras.Model(model.input, model.get_layer("positive_class_score").input)
-
-
-@st.cache_data
-def load_image_filter_reference(reference_path: str) -> dict[str, Any]:
-    path = Path(reference_path)
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"Image compatibility filter is not calibrated yet: {path.relative_to(ROOT)}. "
-            "Run the matching command in README.md before using this portal."
-        )
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def screen_image_domain(image: Image.Image, model_path: Path, reference_path: Path) -> tuple[bool, float, float]:
-    """Reject raster images far from the selected model's training-image feature space."""
-    reference = load_image_filter_reference(str(reference_path))
-    extractor = load_embedding_extractor(str(model_path))
-    resized = image.convert("RGB").resize(IMAGE_SIZE, resample=Image.Resampling.BILINEAR)
-    batch = np.expand_dims(np.asarray(resized, dtype=np.float32), axis=0)
-    embedding = np.asarray(extractor(batch, training=False)).reshape(-1)
-    means = np.asarray(reference["class_means"], dtype=np.float32)
-    variances = np.asarray(reference["pooled_variance"], dtype=np.float32)
-    variances = np.maximum(variances, 1e-4)
-    distances = np.mean(np.square(means - embedding) / variances, axis=1)
-    distance = float(np.min(distances))
-    threshold = float(reference["distance_threshold"])
-    return distance <= threshold, distance, threshold
 
 
 @st.cache_resource
@@ -346,8 +274,8 @@ def render_home() -> None:
             """)
     st.markdown("### Portal input rules")
     st.markdown(
-        "- **Brain MRI:** brain/head MR DICOM preview, or original approved brain MRI dataset PNG/JPEG with confirmation and a model-training similarity screen.\n"
-        "- **Breast pathology:** original approved BreaKHis PNG/JPEG, with confirmation and a model-training similarity screen; no mammograms or DICOM.\n"
+        "- **Brain MRI:** brain/head MR DICOM preview, or brain MRI PNG/JPEG with confirmation and an image-type check.\n"
+        "- **Breast pathology:** breast tissue microscopy PNG/JPEG with confirmation and an image-type check; no mammograms or DICOM.\n"
         "- **Measurement data:** 30 numeric cell-measurement fields only; no image or file upload.\n"
         "- Other file types are rejected. Raster checks reduce accidental mismatches but cannot prove medical modality or cancer status."
     )
@@ -364,7 +292,7 @@ def render_mri_portal() -> None:
         "Choose one brain MRI scan or slice",
         type=["dcm", "png", "jpg", "jpeg"],
         key="brain_mri_upload",
-        help="MR brain DICOM is preview-only. PNG/JPEG predictions require an original approved dataset file.",
+        help="MR brain DICOM is preview-only. PNG/JPEG predictions require a brain MRI image-type check.",
     )
     confirmed = st.checkbox(
         "I confirm this PNG/JPEG is a brain MRI slice, not a photo, CT, X-ray, ultrasound, or pathology image.",
@@ -381,17 +309,11 @@ def render_mri_portal() -> None:
             if not confirmed:
                 st.info("Confirm that this is a brain MRI slice before it can be previewed or predicted.")
                 return
-            require_approved_image(upload, MRI_MODEL_PATH, "brain MRI")
-            image = read_raster_upload(upload, require_brain_shape=True)
-            accepted, distance, cutoff = screen_image_domain(image, MRI_MODEL_PATH, MRI_FILTER_PATH)
-            if not accepted:
-                st.error(
-                    "Upload rejected: its visual features are too different from this portal's brain MRI training images. "
-                    "Use a brain MRI slice from this research model's image domain."
-                )
+            image = read_raster_upload(upload)
+            if not load_image_type_filter().accepts(image, "brain_mri"):
+                st.error("Image type could not be verified as a brain MRI slice.")
                 return
-            st.success("Brain MRI compatibility screen passed.")
-            st.caption(f"Training-image similarity distance: {distance:.2f} (maximum accepted: {cutoff:.2f}).")
+            st.success("Brain MRI image type check passed.")
 
         image_col, result_col = st.columns([1, 1], gap="large")
         with image_col:
@@ -399,7 +321,7 @@ def render_mri_portal() -> None:
             st.image(image, use_container_width=True)
             st.caption(
                 "DICOM modality/body-part metadata checked; preview only."
-                if is_dicom else "Format, grayscale appearance, dimensions, and training-image similarity checked."
+                if is_dicom else "File and brain MRI image type checked."
             )
         with result_col:
             st.markdown("### Brain MRI model")
@@ -432,7 +354,7 @@ def render_breast_portal() -> None:
         "Choose one breast pathology image",
         type=["png", "jpg", "jpeg"],
         key="breast_pathology_upload",
-        help="Use original approved BreaKHis microscope tissue images. Only PNG/JPEG at 700×460 or 700×456 is allowed.",
+        help="Upload a breast tissue microscope image in PNG or JPEG format.",
     )
     confirmed = st.checkbox(
         "I confirm this is a breast microscope histopathology image, not a mammogram, MRI, photo, or other scan.",
@@ -446,22 +368,16 @@ def render_breast_portal() -> None:
         return
 
     try:
-        require_approved_image(upload, BREAST_MODEL_PATH, "BreaKHis")
-        image = read_raster_upload(upload, require_color=True)
-        accepted, distance, cutoff = screen_image_domain(image, BREAST_MODEL_PATH, BREAST_FILTER_PATH)
-        if not accepted:
-            st.error(
-                "Upload rejected: its visual features are too different from this portal's BreaKHis pathology training images. "
-                "Use an original-size breast microscope tissue image from the supported image domain."
-            )
+        image = read_raster_upload(upload)
+        if not load_image_type_filter().accepts(image, "breast_pathology"):
+            st.error("Image type could not be verified as breast tissue microscopy.")
             return
-        st.success("Breast pathology compatibility screen passed.")
-        st.caption(f"Training-image similarity distance: {distance:.2f} (maximum accepted: {cutoff:.2f}).")
+        st.success("Breast pathology image type check passed.")
         image_col, result_col = st.columns([1, 1], gap="large")
         with image_col:
             st.markdown("### Uploaded breast tissue image")
             st.image(image, use_container_width=True)
-            st.caption("Format, original dimensions, color-stain appearance, and training-image similarity checked.")
+            st.caption("File and breast pathology image type checked.")
         with result_col:
             st.markdown("### Breast pathology model")
             if st.button("Run breast pathology research model", type="primary", key="predict_breast_pathology"):
