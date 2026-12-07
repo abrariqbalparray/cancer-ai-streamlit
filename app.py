@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from io import BytesIO
 from pathlib import Path
@@ -107,6 +108,25 @@ def render_hero(badge: str, title: str, description: str) -> None:
     </div>
     """)
     st.warning(DISCLAIMER, icon="⚠️")
+
+
+
+@st.cache_data
+def load_approved_images(manifest_path: str) -> frozenset[str]:
+    path = Path(manifest_path)
+    if not path.is_file():
+        raise ValueError("This portal's approved image list is missing. Prediction is disabled.")
+    return frozenset(path.read_text(encoding="ascii").splitlines())
+
+
+def require_approved_image(upload: Any, model_path: Path, image_type: str) -> None:
+    manifest = model_path.with_name("approved_images.sha256")
+    image_hash = hashlib.sha256(upload.getvalue()).hexdigest()
+    if image_hash not in load_approved_images(str(manifest)):
+        raise ValueError(
+            f"Only original {image_type} dataset images are accepted for prediction. "
+            "Use an original file from the matching dataset."
+        )
 
 
 def read_raster_upload(
@@ -326,8 +346,8 @@ def render_home() -> None:
             """)
     st.markdown("### Portal input rules")
     st.markdown(
-        "- **Brain MRI:** brain/head MR DICOM preview, or grayscale-style PNG/JPEG slice with confirmation and a model-training similarity screen.\n"
-        "- **Breast pathology:** color PNG/JPEG at original BreaKHis dimensions, with confirmation and a model-training similarity screen; no mammograms or DICOM.\n"
+        "- **Brain MRI:** brain/head MR DICOM preview, or original approved brain MRI dataset PNG/JPEG with confirmation and a model-training similarity screen.\n"
+        "- **Breast pathology:** original approved BreaKHis PNG/JPEG, with confirmation and a model-training similarity screen; no mammograms or DICOM.\n"
         "- **Measurement data:** 30 numeric cell-measurement fields only; no image or file upload.\n"
         "- Other file types are rejected. Raster checks reduce accidental mismatches but cannot prove medical modality or cancer status."
     )
@@ -344,7 +364,7 @@ def render_mri_portal() -> None:
         "Choose one brain MRI scan or slice",
         type=["dcm", "png", "jpg", "jpeg"],
         key="brain_mri_upload",
-        help="MR brain DICOM is preview-only. PNG/JPEG can be predicted after confirmation and dimension checks.",
+        help="MR brain DICOM is preview-only. PNG/JPEG predictions require an original approved dataset file.",
     )
     confirmed = st.checkbox(
         "I confirm this PNG/JPEG is a brain MRI slice, not a photo, CT, X-ray, ultrasound, or pathology image.",
@@ -361,6 +381,7 @@ def render_mri_portal() -> None:
             if not confirmed:
                 st.info("Confirm that this is a brain MRI slice before it can be previewed or predicted.")
                 return
+            require_approved_image(upload, MRI_MODEL_PATH, "brain MRI")
             image = read_raster_upload(upload, require_brain_shape=True)
             accepted, distance, cutoff = screen_image_domain(image, MRI_MODEL_PATH, MRI_FILTER_PATH)
             if not accepted:
@@ -411,7 +432,7 @@ def render_breast_portal() -> None:
         "Choose one breast pathology image",
         type=["png", "jpg", "jpeg"],
         key="breast_pathology_upload",
-        help="Use original-size BreaKHis microscope tissue images. Only PNG/JPEG at 700×460 or 700×456 is allowed.",
+        help="Use original approved BreaKHis microscope tissue images. Only PNG/JPEG at 700×460 or 700×456 is allowed.",
     )
     confirmed = st.checkbox(
         "I confirm this is a breast microscope histopathology image, not a mammogram, MRI, photo, or other scan.",
@@ -425,6 +446,7 @@ def render_breast_portal() -> None:
         return
 
     try:
+        require_approved_image(upload, BREAST_MODEL_PATH, "BreaKHis")
         image = read_raster_upload(upload, require_color=True)
         accepted, distance, cutoff = screen_image_domain(image, BREAST_MODEL_PATH, BREAST_FILTER_PATH)
         if not accepted:
